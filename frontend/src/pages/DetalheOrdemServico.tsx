@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { LuCamera, LuCircleCheck, LuPhone, LuCopy, LuEye, LuEyeOff, LuLocateFixed, LuMap, LuMapPin, LuMessageCircle, LuNavigation, LuPaperclip, LuPencil, LuPlay } from 'react-icons/lu'
+import { usePermissao } from '../auth/usePermissao'
 import ModalEditarEndereco, { type AbaEndereco } from '../components/ModalEditarEndereco'
 import Abas, { useAbaLembrada, type Aba } from '../components/Abas'
 import LidoHa from '../components/LidoHa'
@@ -54,7 +55,7 @@ import {
   separarTelefones,
   TEXTO_SINAL_ONU,
 } from '../utils/formatacao'
-import { linkRota, osAtrasada, quandoOs } from '../utils/minhasOs'
+import { linkRota, osAtrasada, quandoOs, tempoAtraso } from '../utils/minhasOs'
 import { comprimirImagem } from '../utils/imagem'
 import { EVENTO_FILA, ehFalhaDeRede, enfileirarAnexo, type DetalheEventoFila } from '../utils/filaAnexos'
 import { lerRascunhoFinalizacao, salvarRascunhoFinalizacao } from '../utils/rascunhoFinalizacao'
@@ -191,6 +192,7 @@ const ABAS: Aba<AbaOs>[] = [
 ]
 
 function DetalheOrdemServicoConteudo() {
+  const { bloquear } = usePermissao()
   const [aba, setAba] = useAbaLembrada('webnet-tecnico-aba-os', ABAS)
   const { ticketPk } = useParams<{ ticketPk: string }>()
   const pk = Number(ticketPk)
@@ -546,7 +548,7 @@ function DetalheOrdemServicoConteudo() {
                   <>
                     <dt>Agendada</dt>
                     <dd title={`Agendada para ${formatarDataHora(osAtual.op_date_sched)}`}>
-                      {atrasada && <span className="detalhe-ordem-dado-atraso">Atrasada · </span>}
+                      {atrasada && <span className="detalhe-ordem-dado-atraso">Atrasada {tempoAtraso(osAtual.op_date_sched)} · </span>}
                       {quandoOs(osAtual.op_date_sched)}
                     </dd>
                   </>
@@ -939,7 +941,7 @@ function DetalheOrdemServicoConteudo() {
                               type="button"
                               className="detalhe-ordem-etapa-btn-desfazer"
                               disabled={situacao === 'bloqueada'}
-                              onClick={() => setAcaoConfirmando({ etapa: etapa.chave, desfazer: true })}
+                              onClick={() => !bloquear('os_desfazer') && setAcaoConfirmando({ etapa: etapa.chave, desfazer: true })}
                             >
                               <etapa.Icone size={16} /> Desfazer
                             </button>
@@ -974,13 +976,13 @@ function DetalheOrdemServicoConteudo() {
 
         {acaoConfirmando && (
           <div
-            className="detalhe-ordem-modal-fundo"
+            className="detalhe-ordem-modal-fundo folha-fundo"
             onClick={() => {
               setAcaoConfirmando(null)
               setObservacaoEtapa('')
             }}
           >
-            <div className="detalhe-ordem-modal" onClick={(evento) => evento.stopPropagation()}>
+            <div className="detalhe-ordem-modal folha" onClick={(evento) => evento.stopPropagation()}>
               <h2>
                 {(() => {
                   const etapa = ETAPAS.find((e) => e.chave === acaoConfirmando.etapa)
