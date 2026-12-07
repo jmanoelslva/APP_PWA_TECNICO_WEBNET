@@ -14,6 +14,11 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 - **Sinal óptico:** sem o TX da OLT no Controllr (que manda 0,0 quando não lê), mostra o TX da porta PON lido pelo
   Coletor de OLTs.
 
+### Corrigido
+
+- **Conexão da OS:** em contrato com mais de uma conexão (PPPoE), a OS mostra a conexão indicada nela, e não a
+  primeira do contrato.
+
 ### Removido
 
 - **Nome da rede no servidor do app:** o arquivo `wifi_nomes.json` deixou de ser lido e gravado.
