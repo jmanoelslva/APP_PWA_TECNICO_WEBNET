@@ -7,7 +7,9 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
-### Mudado
+## [1.41.0] - 2026-12-07
+
+### Alterado
 
 - **Wi-Fi do roteador:** nome da rede (SSID) e senha seguem em campos separados, mas são gravados juntos na senha do
   Wi-Fi do Controllr, no formato `SSID | SENHA`. O QR Code e o envio pelo WhatsApp separam os dois pelo "|".
@@ -1304,7 +1306,8 @@ aplicativo.
   inferior.
 - Link de Contrato na tela de ONU.
 
-[não lançado]: https://github.com/jmanoelslva/APP_PWA_TECNICO_WEBNET/compare/v1.40.0...HEAD
+[não lançado]: https://github.com/jmanoelslva/APP_PWA_TECNICO_WEBNET/compare/v1.41.0...HEAD
+[1.41.0]: https://github.com/jmanoelslva/APP_PWA_TECNICO_WEBNET/compare/v1.40.0...v1.41.0
 [1.40.0]: https://github.com/jmanoelslva/APP_PWA_TECNICO_WEBNET/compare/v1.39.1...v1.40.0
 [1.39.1]: https://github.com/jmanoelslva/APP_PWA_TECNICO_WEBNET/compare/v1.39.0...v1.39.1
 [1.39.0]: https://github.com/jmanoelslva/APP_PWA_TECNICO_WEBNET/compare/v1.38.0...v1.39.0
