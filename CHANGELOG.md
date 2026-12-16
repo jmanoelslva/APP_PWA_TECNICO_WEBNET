@@ -9,6 +9,7 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ### Adicionado
 
+- **Assinatura sem digitar:** "Assinar contrato agora" abre a página de assinatura com o documento e o código já conferidos.
 - **Copiar código do contrato:** botão de copiar ao lado do código de assinatura em Cliente › Contratos.
 
 ## [1.43.0] - 2026-12-16
