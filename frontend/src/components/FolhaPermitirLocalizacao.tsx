@@ -67,7 +67,7 @@ export default function FolhaPermitirLocalizacao() {
         <span className="folha-permitir-local-icone" aria-hidden="true">
           <LuMapPin size={22} />
         </span>
-        <h2 id="folha-permitir-local-titulo">Sua localização</h2>
+        <h2 id="folha-permitir-local-titulo">Permitir localização</h2>
         <p>Registra o local nas ações de campo.</p>
         <div className="folha-permitir-local-acoes">
           <button type="button" className="botao botao-secundario" onClick={fechar} disabled={pedindo}>
