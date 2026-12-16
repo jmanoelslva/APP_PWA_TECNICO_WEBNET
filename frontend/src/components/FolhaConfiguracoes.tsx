@@ -10,8 +10,8 @@ import { useFecharComVoltar } from '../hooks/useFecharComVoltar'
 import { estadoLocalizacao, pedirLocalizacao, type EstadoLocalizacao } from '../utils/localizacaoAuditoria'
 
 const DICA_LOCALIZACAO: Record<EstadoLocalizacao, string> = {
-  permitida: 'Sua posição é gravada nas ações de campo · desliga só nas permissões do navegador',
-  perguntar: 'Grava onde você está nas ações de campo · não altera o endereço do cliente',
+  permitida: 'Registra o local nas ações de campo · desliga só nas permissões do navegador',
+  perguntar: 'Registra o local nas ações de campo.',
   negada: 'Bloqueada · libere no cadeado da barra de endereço › Permissões › Localização',
   'sem-suporte': 'Este aparelho não informa a localização',
 }
