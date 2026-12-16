@@ -4,12 +4,12 @@ import { useFecharComVoltar } from '../hooks/useFecharComVoltar'
 import { estadoLocalizacao, pedirLocalizacao } from '../utils/localizacaoAuditoria'
 import './FolhaPermitirLocalizacao.css'
 
-// Pedido feito uma vez por aparelho; depois, só pelas Configurações.
+// Pedido a cada abertura do app enquanto a permissão estiver pendente.
 const CHAVE = 'webnet-tecnico-localizacao-perguntada'
 
 function jaPerguntado(): boolean {
   try {
-    return localStorage.getItem(CHAVE) === '1'
+    return sessionStorage.getItem(CHAVE) === '1'
   } catch {
     return true
   }
@@ -17,7 +17,7 @@ function jaPerguntado(): boolean {
 
 function marcarPerguntado(): void {
   try {
-    localStorage.setItem(CHAVE, '1')
+    sessionStorage.setItem(CHAVE, '1')
   } catch {
     // Sem armazenamento: a janela volta no próximo acesso.
   }
