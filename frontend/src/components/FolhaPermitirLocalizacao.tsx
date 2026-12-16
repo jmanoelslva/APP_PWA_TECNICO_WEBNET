@@ -67,10 +67,10 @@ export default function FolhaPermitirLocalizacao() {
         <span className="folha-permitir-local-icone" aria-hidden="true">
           <LuMapPin size={22} />
         </span>
-        <h2 id="folha-permitir-local-titulo">Permitir a localização</h2>
+        <h2 id="folha-permitir-local-titulo">Permitir a localização do celular</h2>
         <p>
-          A auditoria registra o local nas ações de campo: OS, conexão, ONU, CTO e endereço. Também é usada no mapa e
-          na posição do endereço.
+          O app grava onde você está a cada ação de campo (OS, conexão, ONU e CTO). É a posição do seu celular naquele
+          momento, não o endereço do cliente: esse só muda quando você toca em Marcar local.
         </p>
         <div className="folha-permitir-local-acoes">
           <button type="button" className="botao botao-secundario" onClick={fechar} disabled={pedindo}>
