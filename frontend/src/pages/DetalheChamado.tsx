@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { LuCamera, LuDownload, LuFileText, LuFileType, LuImage, LuMessageCircle, LuMinus, LuPaperclip, LuWrench, LuX } from 'react-icons/lu'
+import { prepararFotoDaCamera } from '../utils/carimbo'
 import { comprimirImagem } from '../utils/imagem'
 import EstadoVazio from '../components/EstadoVazio'
 import EstadoErro from '../components/EstadoErro'
@@ -207,12 +208,14 @@ function DetalheChamadoConteudo() {
 
   async function aoSelecionarArquivo(evento: ChangeEvent<HTMLInputElement>) {
     const original = evento.target.files?.[0]
+    const daCamera = evento.target === inputFotoRef.current
     evento.target.value = ''
     setMenuAnexoAberto(false)
     if (!original || enviando) return
     setEnviando(true)
-    // Foto grande é reduzida no aparelho antes de subir (utils/imagem.ts).
-    const arquivo = await comprimirImagem(original)
+    // Câmera: carimbo de data, hora e GPS. Galeria e arquivo: só a redução (utils/imagem.ts).
+    const carimbada = daCamera ? await prepararFotoDaCamera(original) : null
+    const arquivo = carimbada ?? (await comprimirImagem(original))
     try {
       await enviarAnexoTicket(pk, arquivo)
       toast('Anexo enviado.', 'sucesso')

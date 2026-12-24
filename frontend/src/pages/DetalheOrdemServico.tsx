@@ -65,6 +65,7 @@ import {
 } from '../utils/formatacao'
 import { linkRota, osAtrasada, quandoOs, telefonesDoCliente, tempoAtraso } from '../utils/minhasOs'
 import { seloOs, type EtapaOs } from '../utils/seloOs'
+import { prepararFotoDaCamera } from '../utils/carimbo'
 import { comprimirImagem } from '../utils/imagem'
 import { anexosDoChamado, ehImagem, ehVideo, temFotoDoAtendimento, type AnexoDoChamado } from '../utils/anexos'
 import { escolherContrato, escolherEndereco, escolherOs } from '../utils/dadosDaOs'
@@ -637,6 +638,7 @@ function DetalheOrdemServicoConteudo() {
 
   async function aoSelecionarArquivo(evento: ChangeEvent<HTMLInputElement>) {
     const original = evento.target.files?.[0]
+    const daCamera = evento.target === inputCameraRef.current
     evento.target.value = ''
     if (!original) return
     const id = Date.now()
@@ -647,8 +649,9 @@ function DetalheOrdemServicoConteudo() {
       setAnexosEnviados((atuais) => atuais.map((a) => (a.id === id ? { ...a, situacao: nova, filaId } : a)))
     setAnexosEnviados((atuais) => [{ id, nome: original.name, previa, situacao: 'enviando' }, ...atuais])
     setEnviandoAnexo(true)
-    // Foto grande é reduzida no aparelho antes de subir (utils/imagem.ts).
-    const arquivo = await comprimirImagem(original)
+    // Câmera: carimbo de data, hora e GPS. Galeria e arquivo: só a redução (utils/imagem.ts).
+    const carimbada = daCamera ? await prepararFotoDaCamera(original) : null
+    const arquivo = carimbada ?? (await comprimirImagem(original))
 
     // Sem sinal: guarda no aparelho e envia quando a internet voltar.
     async function paraFila() {
