@@ -111,7 +111,7 @@ export default function ModalCeo({
             autoCapitalize="characters"
             autoComplete="off"
             maxLength={20}
-            placeholder="Ex.: TLA-CEO-18"
+            placeholder="ex.: TLA-CEO-18"
             value={nome}
             onChange={(e) => setNome(e.target.value.toUpperCase())}
           />

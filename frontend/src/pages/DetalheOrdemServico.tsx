@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { LuCamera, LuCircleCheck, LuPhone, LuCopy, LuEye, LuEyeOff, LuLocateFixed, LuMapPin, LuMessageCircle, LuMinus, LuNavigation, LuPaperclip, LuPencil, LuPlay, LuRefreshCw } from 'react-icons/lu'
+import { LuActivity, LuCamera, LuCircleCheck, LuClipboardCheck, LuHandHelping, LuPhone, LuCopy, LuEye, LuEyeOff, LuLink, LuLocateFixed, LuMapPin, LuMessageCircle, LuMinus, LuNavigation, LuPaperclip, LuPencil, LuPlay, LuRefreshCw, LuRotateCcw, LuWifi, LuWifiOff } from 'react-icons/lu'
 import { usePermissao } from '../auth/usePermissao'
 import ModalConfirmarExclusao from '../components/ModalConfirmarExclusao'
 import ModalEditarEndereco, { type AbaEndereco } from '../components/ModalEditarEndereco'
@@ -52,6 +52,7 @@ import {
   type TicketDto,
 } from '../api/client'
 import {
+  dataParaFormatoServidor,
   formatarCep,
   formatarDataHora,
   formatarDbm,
@@ -69,10 +70,24 @@ import { prepararFotoDaCamera } from '../utils/carimbo'
 import { comprimirImagem } from '../utils/imagem'
 import { anexosDoChamado, ehImagem, ehVideo, temFotoDoAtendimento, type AnexoDoChamado } from '../utils/anexos'
 import { escolherContrato, escolherEndereco, escolherOs } from '../utils/dadosDaOs'
-import { EVENTO_FILA, ehFalhaDeRede, enfileirarAnexo, filaDoChamado, type DetalheEventoFila } from '../utils/filaAnexos'
+import { EVENTO_FILA, ehFalhaDeRede, enfileirarAnexo, filaDoChamado, semServidor, type DetalheEventoFila } from '../utils/filaAnexos'
 import { lerRascunhoFinalizacao, salvarRascunhoFinalizacao } from '../utils/rascunhoFinalizacao'
 import './DetalheOrdemServico.css'
 import { useFecharComVoltar } from '../hooks/useFecharComVoltar'
+import { buscarOsAnteriores, type ItemMaterial, type OsAnterior } from '../api/campo'
+import { Aviso, Opcoes } from '../components/Campo'
+import { useEtapasNaFila } from '../hooks/useEtapasNaFila'
+import { useOnline } from '../hooks/useOnline'
+import { useRegistroOs } from '../hooks/useRegistroOs'
+import { copiaDasOs } from '../utils/copiaOs'
+import { enfileirarEtapa, EVENTO_ETAPAS } from '../utils/filaEtapas'
+import { avisoReincidente, CAUSAS, faltaNoRoteiro, montarRoteiro, pedeCausa, SOLUCOES, semFotosExcluidas, textoFinalizacao, usaMaterial } from '../utils/registroOs'
+import CartaoMaterial from './os/CartaoMaterial'
+import CartaoRecolhidos from './os/CartaoRecolhidos'
+import CartaoRoteiro from './os/CartaoRoteiro'
+import OsAnteriores from './os/OsAnteriores'
+import PedirApoio from './os/PedirApoio'
+import VizinhosCto from './os/VizinhosCto'
 
 interface AnexoEnviado {
   id: number
@@ -190,8 +205,8 @@ function situacaoEtapa(concluidas: boolean[], indice: number): 'confirmar' | 'de
 const ETAPA_OS: Record<Etapa, EtapaOs> = { responder: 'respondida', iniciar: 'iniciada', finalizar: 'finalizada' }
 
 /** Última etapa concluída, ou "agendada". */
-function etapaAtual(eventos: OperacaoDto[], os: OrdemServicoDto): EtapaOs {
-  const ultima = ETAPAS.findLast((etapa) => etapaConcluida(eventos, os, etapa))
+function etapaAtual(concluidas: boolean[]): EtapaOs {
+  const ultima = ETAPAS[concluidas.lastIndexOf(true)]
   return ultima ? ETAPA_OS[ultima.chave] : 'agendada'
 }
 
@@ -304,6 +319,20 @@ function DetalheOrdemServicoConteudo() {
 
   const inputArquivoRef = useRef<HTMLInputElement>(null)
   const inputCameraRef = useRef<HTMLInputElement>(null)
+  // Passo do roteiro que pediu a foto.
+  const passoFotoRef = useRef<string | null>(null)
+
+  const { registro, mudar: mudarRegistro, esquecer: esquecerRegistro } = useRegistroOs(pk, osAtual?.op_pk)
+  const [anteriores, setAnteriores] = useState<{ results: OsAnterior[]; em_60_dias: number } | null>(null)
+  const [pedindoApoio, setPedindoApoio] = useState(false)
+  // Sem internet: instante da cópia que está na tela.
+  const [copiaDe, setCopiaDe] = useState<number | null>(null)
+  const naFila = useEtapasNaFila().filter((i) => i.osPk === osAtual?.op_pk && !i.recusa)
+  const online = useOnline()
+  useEffect(() => {
+    if (online && copiaDe != null) void carregar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
 
   useEffect(() => () => urlsPreviaRef.current.forEach((url) => URL.revokeObjectURL(url)), [])
 
@@ -358,7 +387,9 @@ function DetalheOrdemServicoConteudo() {
       if (respTicket) setTicket(respTicket.ticket)
       const os = escolherOs(respOs.results, osPedida)
       setOsAtual(os)
+      setCopiaDe(null)
       recarregarEventos()
+      if (os?.op_pk) buscarOsAnteriores(pk, os.op_pk).then(setAnteriores).catch(() => {})
 
       if (os?.client_pk) {
         buscarDetalheCliente(os.client_pk)
@@ -379,10 +410,27 @@ function DetalheOrdemServicoConteudo() {
         setCarregandoCpe(false)
       }
     } catch (excecao) {
-      setErro(excecao instanceof ApiError ? excecao.message : 'Não foi possível carregar esta OS.')
+      if (!abrirDaCopia(excecao)) setErro(excecao instanceof ApiError ? excecao.message : 'Não foi possível carregar esta OS.')
     } finally {
       setCarregando(false)
     }
+  }
+
+  /** Sem servidor: OS, endereço, telefone e porta guardados no aparelho. */
+  function abrirDaCopia(motivo: unknown): boolean {
+    const copia = semServidor(motivo) ? copiaDasOs() : null
+    const os = copia?.ordens.find((o) => (osPedida ? o.op_pk === osPedida : o.ticket_pk === pk))
+    if (!copia || !os) return false
+    const detalhe = os.op_pk ? copia.detalhes[os.op_pk] : undefined
+    setOsAtual(os)
+    setCopiaDe(copia.em)
+    setTelefone(detalhe?.telefone ?? null)
+    setEndereco(detalhe?.endereco ?? null)
+    setCpe((atual) => atual ?? detalhe?.conexao ?? null)
+    setCarregandoCliente(false)
+    setCarregandoCpe(false)
+    setFalhas({ cpe: !detalhe?.conexao, onu: true, online: true, cliente: !detalhe?.endereco, anexos: true })
+    return true
   }
 
   /** OS e eventos de novo, sem mexer no resto da tela: fechada no Controllr aparece aqui. */
@@ -409,6 +457,13 @@ function DetalheOrdemServicoConteudo() {
       clearInterval(intervalo)
       document.removeEventListener('visibilitychange', seVisivel)
     }
+  }, [])
+
+  // Etapa da fila enviada: relê a OS.
+  useEffect(() => {
+    const aoMudar = () => relerRef.current()
+    window.addEventListener(EVENTO_ETAPAS, aoMudar)
+    return () => window.removeEventListener(EVENTO_ETAPAS, aoMudar)
   }, [])
 
   function carregarConexao(os: OrdemServicoDto) {
@@ -463,7 +518,7 @@ function DetalheOrdemServicoConteudo() {
 
   /** Item sem consulta no "Antes de finalizar": repete só a consulta que falhou. */
   function tentarDeNovo(item: ItemFechamento) {
-    if (item.chave === 'foto') return recarregarEventos()
+    if (item.chave === 'foto') return void recarregarEventos()
     if (item.chave === 'endereco') return void carregar()
     if (cpe) return lerRede(cpe)
     if (!osAtual) return
@@ -472,39 +527,76 @@ function DetalheOrdemServicoConteudo() {
   }
 
   // Recarrega só os eventos após uma ação.
-  function recarregarEventos() {
-    listarMensagensTicket(pk)
+  function recarregarEventos(): Promise<AnexoDoChamado[]> {
+    return listarMensagensTicket(pk)
       .then((resposta) => {
         setEventos(resposta.results)
         setAnexosLidos(true)
         falhou({ anexos: false })
         // Os enviados nesta visita já vêm na lista do chamado.
         setAnexosEnviados((atuais) => atuais.filter((a) => a.situacao !== 'enviado'))
+        return anexosDoChamado(resposta.results)
       })
-      .catch(() => falhou({ anexos: true }))
+      .catch(() => {
+        falhou({ anexos: true })
+        return []
+      })
+  }
+
+  function tirarFoto(passo: string | null = null) {
+    passoFotoRef.current = passo
+    inputCameraRef.current?.click()
+  }
+
+  function marcarPasso(chave: string, feito = true, anexo?: number) {
+    mudarRegistro(({ roteiro }) => {
+      const resto = Object.fromEntries(Object.entries(roteiro).filter(([k]) => k !== chave))
+      return { roteiro: feito ? { ...resto, [chave]: { em: dataParaFormatoServidor(new Date()), ...(anexo ? { anexo } : {}) } } : resto }
+    })
+  }
+
+  /** Equipamento marcado também cumpre o passo "Equipamento recolhido". */
+  function mudarRecolhidos(material: ItemMaterial[]) {
+    mudarRegistro({ material })
+    if (material.length === 0) marcarPasso('antigo', false)
+    else if (!registro.roteiro.antigo) marcarPasso('antigo')
+  }
+
+  /** Falta no roteiro obrigatório: avisa e abre a aba. */
+  function roteiroIncompleto(): boolean {
+    const [primeiro, ...demais] = faltaNoRoteiro(roteiro)
+    if (!primeiro) return false
+    toast(`Falta no roteiro: ${primeiro.rotulo}${demais.length ? ` e mais ${demais.length}` : ''}.`, 'info')
+    setAcaoConfirmando(null)
+    setAba('checklist')
+    // As abas grudam no topo: a posição vem do cartão acima delas. 66 px: a barra fixa.
+    const acima = document.querySelector('[aria-label="Partes da OS"]')?.previousElementSibling
+    if (acima) window.scrollTo({ top: acima.getBoundingClientRect().bottom + window.scrollY - 66, behavior: 'smooth' })
+    return true
   }
 
   // Atalho de cada item pendente do "Antes de finalizar" para a tela que corrige.
+  // Só o ícone, igual no roteiro e no quadro "Antes de finalizar"; o nome vai no aria-label.
   function acaoFechamento(item: ItemFechamento) {
     if (item.situacao === 'falha') {
       return (
-        <button type="button" className="pronto-fechar-acao acao-registro" onClick={() => tentarDeNovo(item)}>
-          Repetir
+        <button type="button" className="campo-mini" aria-label="Consultar de novo" onClick={() => tentarDeNovo(item)}>
+          <LuRefreshCw size={20} />
         </button>
       )
     }
     if (item.chave === 'foto') {
       return (
-        <button type="button" className="pronto-fechar-acao acao-registro" disabled={enviandoAnexo} onClick={() => inputCameraRef.current?.click()}>
-          Tirar foto
+        <button type="button" className="campo-mini" aria-label="Tirar foto do atendimento" disabled={enviandoAnexo} onClick={() => tirarFoto()}>
+          <LuCamera size={20} />
         </button>
       )
     }
     if (item.chave === 'endereco') {
       if (!endereco) return null
       return (
-        <button type="button" className="pronto-fechar-acao acao-ir" onClick={() => abrirEndereco(endereco, 'localizacao')}>
-          Marcar local
+        <button type="button" className="campo-mini" aria-label="Marcar local" onClick={() => abrirEndereco(endereco, 'localizacao')}>
+          <LuLocateFixed size={20} />
         </button>
       )
     }
@@ -520,10 +612,11 @@ function DetalheOrdemServicoConteudo() {
       return (
         <Link
           to={`/onu?${busca ? `${busca}&` : ''}aba=${abaOnu}${item.chave === 'onu' ? `&voltar_os=${pk}` : ''}`}
-          className="pronto-fechar-acao acao-rede"
+          className="campo-mini"
+          aria-label={item.chave === 'sinal' ? 'Ver sinal' : 'Associar ONU'}
           viewTransition
         >
-          {item.chave === 'sinal' ? 'Sinal' : 'ONU'}
+          {item.chave === 'sinal' ? <LuActivity size={20} /> : <LuLink size={20} />}
         </Link>
       )
     }
@@ -532,10 +625,11 @@ function DetalheOrdemServicoConteudo() {
     return (
       <Link
         to={`/conexao?cpe_pk=${cpe.pk}&aba=${abaConexao}${item.chave === 'cto' ? `&voltar_os=${pk}` : ''}`}
-        className="pronto-fechar-acao acao-rede"
+        className="campo-mini"
+        aria-label={item.chave === 'cto' ? 'Associar CTO' : 'Ver conexão'}
         viewTransition
       >
-        {item.chave === 'cto' ? 'CTO' : 'Conexão'}
+        {item.chave === 'cto' ? <LuLink size={20} /> : <LuWifi size={20} />}
       </Link>
     )
   }
@@ -555,7 +649,7 @@ function DetalheOrdemServicoConteudo() {
       return
     }
     // Confere a ordem de novo com os dados atuais.
-    const concluidas = ETAPAS.map((e) => etapaConcluida(eventos, osAtual, e))
+    const concluidas = concluidasDe(osAtual)
     const situacao = situacaoEtapa(concluidas, indice)
     const acaoEsperada = acaoConfirmando.desfazer ? 'desfazer' : 'confirmar'
     if (situacao !== acaoEsperada) {
@@ -576,12 +670,21 @@ function DetalheOrdemServicoConteudo() {
       toast(`Descreva o que foi feito antes de confirmar "${etapa.rotulo}".`, 'info')
       return
     }
-    setExecutandoEtapa(true)
-    try {
-      const chamada = acaoConfirmando.desfazer ? etapa.desfazer : etapa.marcar
-      const parametros = {
-        opOsPk: osAtual.op_pk,
-        opDesc: observacao,
+    if (exigeObservacao && comCausa && !(registro.causa && registro.solucao)) {
+      toast(`Escolha ${registro.causa ? 'a solução' : 'a causa'}.`, 'info')
+      return
+    }
+    if (exigeObservacao && roteiroIncompleto()) return
+    if (acaoConfirmando.desfazer && (copiaDe != null || naFila.some((i) => i.etapa === etapa.chave))) {
+      toast('Desfazer precisa de internet e da etapa já enviada.', 'info')
+      return
+    }
+    const osPk = osAtual.op_pk
+    const { causa, solucao } = registro
+    const material = comMaterial || retirada ? registro.material : []
+    const parametros = {
+        opDesc: exigeObservacao ? textoFinalizacao(observacao, { ...registro, material }, comCausa, retirada) : observacao,
+        registro: exigeObservacao ? { ...(comCausa ? { causa, solucao } : {}), material, roteiro: passos } : undefined,
         // Sinal no iniciar e no finalizar: "antes × depois" na janela de finalizar.
         onuSerial:
           (etapa.chave === 'finalizar' || etapa.chave === 'iniciar') && !acaoConfirmando.desfazer ? onuOs?.sn : undefined,
@@ -590,20 +693,47 @@ function DetalheOrdemServicoConteudo() {
           etapa.chave === 'finalizar' && !acaoConfirmando.desfazer
             ? pendencias.map((item) => `${item.rotulo}: ${item.detalhe}`)
             : undefined,
+    }
+    // Sem internet: a etapa fica no aparelho e sai com a hora de agora.
+    const guardar = () => {
+      try {
+        enfileirarEtapa({
+          dono: tecnico?.username ?? copiaDasOs()?.dono ?? '',
+          ticketPk: pk,
+          osPk,
+          etapa: etapa.chave,
+          cliente: osAtual.client_complete_name ?? '',
+          parametros,
+        })
+      } catch {
+        toast('Sem internet e sem espaço para guardar a etapa neste aparelho.')
+        return
       }
-      await chamada(pk, parametros)
+      toast(`Sem internet: "${etapa.rotulo}" foi salva e será enviada quando a conexão voltar.`, 'info')
+      concluir()
+    }
+    const concluir = () => {
+      // Finalizada: descrição e registro já seguiram.
+      if (etapa.chave === 'finalizar' && !acaoConfirmando.desfazer) {
+        salvarRascunhoFinalizacao(osPk, '')
+        esquecerRegistro()
+      }
+      setAcaoConfirmando(null)
+      setObservacaoEtapa('')
+    }
+    if (!acaoConfirmando.desfazer && (copiaDe != null || !navigator.onLine)) return guardar()
+    setExecutandoEtapa(true)
+    try {
+      if (acaoConfirmando.desfazer) await etapa.desfazer(pk, { opOsPk: osPk, opDesc: observacao })
+      else await etapa.marcar(pk, { opOsPk: osPk, ...parametros })
       toast(
         acaoConfirmando.desfazer ? `Etapa "${etapa.rotulo}" desfeita.` : `Etapa "${etapa.rotulo}" confirmada.`,
         'sucesso',
       )
-      // Finalizada: o rascunho da descrição já foi enviado.
-      if (etapa.chave === 'finalizar' && !acaoConfirmando.desfazer) {
-        salvarRascunhoFinalizacao(osAtual.op_pk, '')
-      }
-      setAcaoConfirmando(null)
-      setObservacaoEtapa('')
+      concluir()
       reler()
     } catch (excecao) {
+      if (!acaoConfirmando.desfazer && (ehFalhaDeRede(excecao) || (excecao instanceof ApiError && excecao.status === 0))) return guardar()
       toast(
         excecao instanceof ApiError
           ? excecao.message
@@ -640,6 +770,8 @@ function DetalheOrdemServicoConteudo() {
     const original = evento.target.files?.[0]
     const daCamera = evento.target === inputCameraRef.current
     evento.target.value = ''
+    const passo = daCamera ? passoFotoRef.current : null
+    passoFotoRef.current = null
     if (!original) return
     const id = Date.now()
     const previa =
@@ -657,6 +789,7 @@ function DetalheOrdemServicoConteudo() {
     async function paraFila() {
       try {
         situacao('fila', await enfileirarAnexo(pk, arquivo))
+        if (passo) marcarPasso(passo)
         toast('Sem conexão: o anexo ficou na fila e será enviado quando a conexão voltar.', 'info')
       } catch {
         situacao('erro')
@@ -672,8 +805,12 @@ function DetalheOrdemServicoConteudo() {
       // Anexo vai para o chamado.
       await enviarAnexoTicket(pk, arquivo)
       situacao('enviado')
+      if (passo) marcarPasso(passo)
       toast('Anexo enviado.', 'sucesso')
-      recarregarEventos()
+      const doChamado = await recarregarEventos()
+      // O Controllr troca o nome do arquivo: a foto é a mais nova deste técnico.
+      const minha = doChamado.find((a) => ehImagem(a.nome) && a.login === tecnico?.username.trim().toLowerCase())
+      if (passo && minha) marcarPasso(passo, true, minha.pk)
     } catch (excecao) {
       if (ehFalhaDeRede(excecao)) {
         await paraFila()
@@ -686,13 +823,21 @@ function DetalheOrdemServicoConteudo() {
     }
   }
 
+  /** Etapas do servidor, da cópia e as que aguardam envio. */
+  function concluidasDe(os: OrdemServicoDto): boolean[] {
+    const naCopia = copiaDe == null ? -1 : ['respondida', 'iniciada', 'finalizada'].indexOf(os.etapa ?? '')
+    return ETAPAS.map((e, i) => i <= naCopia || etapaConcluida(eventos, os, e) || naFila.some((f) => f.etapa === e.chave))
+  }
+
   if (!Number.isFinite(pk)) {
     return <p className="detalhe-ordem-status">OS não encontrada.</p>
   }
 
   // Próxima etapa pendente vira o botão do rodapé.
-  const concluidas = osAtual?.op_pk ? ETAPAS.map((e) => etapaConcluida(eventos, osAtual, e)) : []
+  const concluidas = osAtual?.op_pk ? concluidasDe(osAtual) : []
   const encerrada = !!(osAtual?.op_date_close || osAtual?.op_date_cancel)
+  // Finalizada: o texto já foi para o Controllr; material e recolhidos só mudam desfazendo a etapa.
+  const finalizada = concluidas.length > 0 && concluidas.every(Boolean)
   const situacao = cpe
     ? situacaoAgora({ contratoStatus: contrato?.contract_status, online: cpeOnline, rx: onuOs?.omddm_rx_power, motivo: motivoOs })
     : null
@@ -700,7 +845,7 @@ function DetalheOrdemServicoConteudo() {
     osAtual?.op_pk && !encerrada ? ETAPAS.find((_, indice) => situacaoEtapa(concluidas, indice) === 'confirmar') : undefined
   const titulo = osAtual?.task_name?.trim() || ticket?.ticket_title || osAtual?.op_desc?.trim() || `OS #${osAtual?.op_pk ?? pk}`
   const assunto = ticket?.ticket_title?.trim()
-  const selo = osAtual ? seloOs(osAtual, etapaAtual(eventos, osAtual)) : { texto: '', classe: '' }
+  const selo = osAtual ? seloOs(osAtual, etapaAtual(concluidas)) : { texto: '', classe: '' }
   const linkChamado = `/suporte/${pk}${osAtual?.op_pk ? `?os=${osAtual.op_pk}` : ''}`
   // Iniciada nesta tela não conta como atraso.
   const atrasada = !!osAtual && osAtrasada(osAtual) && !concluidas[1]
@@ -712,7 +857,8 @@ function DetalheOrdemServicoConteudo() {
   const anexos = anexosDoChamado(eventos)
   const temFoto =
     temFotoDoAtendimento(anexos, osAtual ? dataEtapa(eventos, osAtual, ETAPAS[1]) : undefined) ||
-    anexosEnviados.some((a) => a.previa && (a.situacao === 'enviado' || a.situacao === 'fila'))
+    anexosEnviados.some((a) => a.previa && a.situacao === 'enviado')
+  const fotoNaFila = anexosEnviados.some((a) => a.previa && a.situacao === 'fila')
   const itensFechamento =
     osAtual && !encerrada && !retirada
       ? verificarFechamento({
@@ -728,11 +874,18 @@ function DetalheOrdemServicoConteudo() {
           falhaOnu: falhas.onu,
           falhaOnline: falhas.online,
           falhaCliente: falhas.cliente,
-          temFoto: temFoto || (anexosLidos ? false : null),
+          temFoto: temFoto || (fotoNaFila ? 'fila' : anexosLidos ? false : null),
           falhaAnexos: falhas.anexos && !anexosLidos,
         })
       : []
   const pendencias = pendenciasFechamento(itensFechamento)
+  const comCausa = pedeCausa(osAtual?.task_name)
+  const comMaterial = usaMaterial(osAtual?.task_name)
+  const passos = anexosLidos
+    ? semFotosExcluidas(registro.roteiro, anexos, anexosEnviados.filter((a) => a.situacao !== 'erro').length)
+    : registro.roteiro
+  const roteiro = osAtual && !encerrada ? montarRoteiro(osAtual.task_name, passos, itensFechamento, onuOs?.omddm_rx_power) : null
+  const reincidente = !encerrada && comCausa && anteriores ? avisoReincidente(anteriores.results, anteriores.em_60_dias) : null
   const finalizando = acaoConfirmando?.etapa === 'finalizar' && !acaoConfirmando.desfazer
   const textoEtapa = acaoConfirmando ? (acaoConfirmando.desfazer ? TEXTO_DESFAZER : TEXTO_ETAPA[acaoConfirmando.etapa]) : null
 
@@ -777,6 +930,11 @@ function DetalheOrdemServicoConteudo() {
 
         {!carregando && !erro && osAtual && (
           <>
+            {copiaDe != null && (
+              <Aviso tipo="atencao" icone={LuWifiOff} titulo="Sem internet">
+                Mostrando a OS salva às {new Date(copiaDe).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. As etapas e as fotos são enviadas quando a conexão voltar.
+              </Aviso>
+            )}
             <div className="detalhe-ordem-card detalhe-ordem-cabecalho">
               <div className="detalhe-ordem-topo">
                 <strong className="detalhe-ordem-titulo">
@@ -786,6 +944,11 @@ function DetalheOrdemServicoConteudo() {
               </div>
               {osAtual.client_complete_name && <span className="detalhe-ordem-subtitulo">{osAtual.client_complete_name}</span>}
               {!encerrada && situacao && <SeloMotivo motivo={situacao} passo />}
+              {reincidente && (
+                <Aviso tipo="erro" icone={LuRotateCcw} titulo={reincidente.titulo}>
+                  {reincidente.texto}
+                </Aviso>
+              )}
               {ticket?.ticket_desc?.trim() && (
                 <div className="detalhe-ordem-problema">
                   <h2>Descrição do problema</h2>
@@ -917,6 +1080,7 @@ function DetalheOrdemServicoConteudo() {
 
             {aba === 'resumo' && (
               <>
+                {!!anteriores?.results.length && <OsAnteriores anteriores={anteriores.results} />}
                 {!encerrada && linkWhatsappComTexto(telefone, '') && (
                   <div className="detalhe-ordem-card">
                     <h2>Avisar o cliente</h2>
@@ -935,6 +1099,12 @@ function DetalheOrdemServicoConteudo() {
                       ))}
                     </div>
                   </div>
+                )}
+
+                {!encerrada && copiaDe == null && osAtual.op_pk && (
+                  <button type="button" className="botao botao-secundario botao-largo detalhe-ordem-apoio" onClick={() => setPedindoApoio(true)}>
+                    <LuHandHelping size={18} /> Pedir apoio
+                  </button>
                 )}
 
                 <div className="detalhe-ordem-card">
@@ -1102,13 +1272,38 @@ function DetalheOrdemServicoConteudo() {
                     </div>
                   )}
                 </div>
+                {cpe?.pk && copiaDe == null && <VizinhosCto key={cpe.pk} cpePk={cpe.pk} />}
               </>
             )}
 
             {aba === 'checklist' && (
               <>
-                {itensFechamento.length > 0 && (
+                {roteiro && (
+                  <CartaoRoteiro
+                    roteiro={roteiro}
+                    enviando={enviandoAnexo}
+                    onFoto={tirarFoto}
+                    onMarcar={marcarPasso}
+                    acao={(item) => {
+                      const conferido = itensFechamento.find((i) => i.chave === (item.como === 'local' ? 'endereco' : item.como))
+                      return conferido && acaoFechamento(conferido)
+                    }}
+                  />
+                )}
+                {!roteiro && itensFechamento.length > 0 && (
                   <ProntoParaFechar itens={itensFechamento} acao={(item: ItemFechamento) => acaoFechamento(item)} />
+                )}
+
+                {!encerrada && !finalizada && retirada && osAtual.op_pk && (
+                  <CartaoRecolhidos ticketPk={pk} osPk={osAtual.op_pk} recolhidos={registro.material} onMudar={mudarRecolhidos} />
+                )}
+                {!encerrada && !finalizada && comMaterial && (
+                  <CartaoMaterial material={registro.material} onMudar={(material) => mudarRegistro({ material })} />
+                )}
+                {!encerrada && !retirada && copiaDe == null && cpe && osAtual.op_pk && (
+                  <Link to={`/os/${pk}/conferir?os=${osAtual.op_pk}`} className="botao botao-secundario botao-largo detalhe-ordem-apoio" viewTransition>
+                    <LuClipboardCheck size={18} /> Conferir cadastro
+                  </Link>
                 )}
 
                 <div className="detalhe-ordem-card">
@@ -1126,7 +1321,7 @@ function DetalheOrdemServicoConteudo() {
                     <button
                       className="botao botao-primario"
                       disabled={enviandoAnexo}
-                      onClick={() => inputCameraRef.current?.click()}
+                      onClick={() => tirarFoto()}
                     >
                       <LuCamera size={20} /> Tirar foto
                     </button>
@@ -1256,8 +1451,9 @@ function DetalheOrdemServicoConteudo() {
                     if (proximaEtapa.chave === 'finalizar' && !observacaoEtapa.trim() && osAtual?.op_pk) {
                       setObservacaoEtapa(lerRascunhoFinalizacao(osAtual.op_pk))
                     }
+                    if (proximaEtapa.chave === 'finalizar' && roteiroIncompleto()) return
                     // O reparo pode ter mudado o sinal desde que a tela abriu.
-                    if (proximaEtapa.chave === 'finalizar') lerRede(cpe)
+                    if (proximaEtapa.chave === 'finalizar' && copiaDe == null) lerRede(cpe)
                     setAcaoConfirmando({ etapa: proximaEtapa.chave, desfazer: false })
                   }}
                 >
@@ -1290,7 +1486,7 @@ function DetalheOrdemServicoConteudo() {
               {finalizando && pendencias.length > 0 && (
                 <div className="detalhe-ordem-pendencias" role="status">
                   <strong>
-                    {pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`} de "Antes de finalizar" sem conferir
+                    {pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`} {roteiro ? '' : 'de "Antes de finalizar" '}sem conferir
                   </strong>
                   <ul>
                     {pendencias.map((item) => (
@@ -1299,20 +1495,37 @@ function DetalheOrdemServicoConteudo() {
                       </li>
                     ))}
                   </ul>
-                  <button
-                    type="button"
-                    className="botao botao-secundario botao-largo"
-                    onClick={() => {
-                      // O texto fica no rascunho da finalização.
-                      setAcaoConfirmando(null)
-                      setAba('checklist')
-                    }}
-                  >
-                    Ver na aba Finalizar
-                  </button>
+                  {/* Com roteiro, o quadro "Antes de finalizar" não aparece na aba. */}
+                  {!roteiro && (
+                    <button
+                      type="button"
+                      className="botao botao-secundario botao-largo"
+                      onClick={() => {
+                        // O texto fica no rascunho da finalização.
+                        setAcaoConfirmando(null)
+                        setAba('checklist')
+                      }}
+                    >
+                      Ver na aba Finalizar
+                    </button>
+                  )}
+                </div>
+              )}
+              {finalizando && comCausa && (
+                <div className="detalhe-ordem-causa">
+                  <Opcoes
+                    rotulo="Causa"
+                    opcoes={CAUSAS}
+                    valor={registro.causa}
+                    onEscolher={(causa) => mudarRegistro({ causa, solucao: causa === registro.causa ? registro.solucao : null })}
+                  />
+                  {registro.causa && (
+                    <Opcoes rotulo="Solução" opcoes={SOLUCOES[registro.causa] ?? []} valor={registro.solucao} onEscolher={(solucao) => mudarRegistro({ solucao })} />
+                  )}
                 </div>
               )}
               <textarea
+                aria-label={finalizando ? 'O que foi feito' : 'Observação'}
                 value={observacaoEtapa}
                 onChange={(e) => {
                   setObservacaoEtapa(e.target.value)
@@ -1349,6 +1562,15 @@ function DetalheOrdemServicoConteudo() {
               </div>
             </div>
           </div>
+        )}
+
+        {pedindoApoio && osAtual?.op_pk && (
+          <PedirApoio
+            ticketPk={pk}
+            osPk={osAtual.op_pk}
+            local={cpe?.dp_name ? `${cpe.dp_name}${cpe.dp_port ? `, porta ${cpe.dp_port}` : ''}` : ''}
+            onFechar={() => setPedindoApoio(false)}
+          />
         )}
 
         <ModalConfirmarExclusao
