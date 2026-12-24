@@ -7,6 +7,10 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Chamado:** excluir mensagem ou anexo enviado pelo próprio técnico, com confirmação e só com o chamado aberto; o admin exclui de qualquer um. Nova ação em Permissões ("Excluir mensagem e anexo"), bloqueada até o admin liberar, e registro na Auditoria.
+
 ## [1.48.0] - 2026-12-24
 
 ### Adicionado

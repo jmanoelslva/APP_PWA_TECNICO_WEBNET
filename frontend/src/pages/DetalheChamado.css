@@ -216,11 +216,43 @@
   text-decoration: underline;
 }
 
-.balao-data {
+.balao-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   margin-top: 4px;
+}
+
+.balao-data {
   font-size: 12px;
   opacity: 0.75;
-  align-self: flex-end;
+}
+
+.balao-rodape:has(.balao-excluir) {
+  margin-top: 8px;
+}
+
+/* Alvo de 48px sem cobrir o anexo de cima: a margem negativa ocupa só o respiro do balão. */
+.balao-excluir {
+  width: 48px;
+  height: 48px;
+  margin: -7px 0 -7px -14px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--cor-texto-secundario);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) {
+  .balao-excluir:hover {
+    color: var(--cor-erro);
+  }
 }
 
 .detalhe-chamado-envio {
