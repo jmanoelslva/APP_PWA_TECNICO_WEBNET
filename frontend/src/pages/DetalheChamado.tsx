@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { LuCamera, LuDownload, LuFileText, LuFileType, LuImage, LuMessageCircle, LuPaperclip, LuTrash2, LuWrench, LuX } from 'react-icons/lu'
+import { LuCamera, LuDownload, LuFileText, LuFileType, LuImage, LuMessageCircle, LuMinus, LuPaperclip, LuWrench, LuX } from 'react-icons/lu'
 import { comprimirImagem } from '../utils/imagem'
 import EstadoVazio from '../components/EstadoVazio'
 import EstadoErro from '../components/EstadoErro'
@@ -331,19 +331,17 @@ function DetalheChamadoConteudo() {
                   </a>
                 )}
 
-                <span className="balao-rodape">
-                  {ticket && !fechado && op.excluivel && (minha || tecnico?.admin) && pode('chamado_excluir') && (
-                    <button
-                      type="button"
-                      className="balao-excluir"
-                      aria-label={op.arquivo ? 'Excluir anexo' : 'Excluir mensagem'}
-                      onClick={() => setExcluindo(op)}
-                    >
-                      <LuTrash2 size={18} aria-hidden="true" />
-                    </button>
-                  )}
-                  <span className="balao-data">{op.dataCriacao?.slice(11, 16)}</span>
-                </span>
+                <span className="balao-data">{op.dataCriacao?.slice(11, 16)}</span>
+                {ticket && !fechado && op.excluivel && (minha || tecnico?.admin) && pode('chamado_excluir') && (
+                  <button
+                    type="button"
+                    className="botao-excluir-canto"
+                    aria-label={op.arquivo ? 'Excluir anexo' : 'Excluir mensagem'}
+                    onClick={() => setExcluindo(op)}
+                  >
+                    <LuMinus size={18} strokeWidth={3} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
             </Fragment>
