@@ -20,6 +20,10 @@ describe('carimbo da foto', () => {
     ])
   })
 
+  it('número da OS antes da data', () => {
+    expect(linhasCarimbo(quando, null, '20261204000013')[0]).toBe('OS 20261204000013 · 04/12/2026 09:07:05')
+  })
+
   it('sem GPS diz que a localização está indisponível', () => {
     expect(linhasCarimbo(quando, null)[1]).toBe('Localização indisponível')
   })

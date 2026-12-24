@@ -84,6 +84,8 @@ function DetalheChamadoConteudo() {
   const rodadaRef = useRef(0)
 
   const [temOs, setTemOs] = useState(false)
+  // OS do carimbo da foto: a de ?os= ou a única do chamado.
+  const [numeroOs, setNumeroOs] = useState<string | number | null>(null)
   const [mensagens, setMensagens] = useState<Mensagem[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
@@ -104,8 +106,12 @@ function DetalheChamadoConteudo() {
   useEffect(() => {
     if (!Number.isFinite(pk)) return
     carregarTicket()
-    listarOrdensServico({ ticketPk: pk, minhas: false, abertas: false, limit: 1 })
-      .then((resposta) => setTemOs(resposta.results.length > 0))
+    listarOrdensServico({ ticketPk: pk, minhas: false, abertas: false, limit: 50 })
+      .then(({ results }) => {
+        setTemOs(results.length > 0)
+        const os = results.find((o) => o.op_pk === Number(params.get('os'))) ?? (results.length === 1 ? results[0] : null)
+        setNumeroOs(os?.op_number || os?.op_pk || null)
+      })
       .catch(() => {})
     carregar(true)
     let intervalo: ReturnType<typeof setInterval> | null =
@@ -213,8 +219,8 @@ function DetalheChamadoConteudo() {
     setMenuAnexoAberto(false)
     if (!original || enviando) return
     setEnviando(true)
-    // Câmera: carimbo de data, hora e GPS. Galeria e arquivo: só a redução (utils/imagem.ts).
-    const carimbada = daCamera ? await prepararFotoDaCamera(original) : null
+    // Câmera: carimbo de OS, data, hora e GPS. Galeria e arquivo: só a redução (utils/imagem.ts).
+    const carimbada = daCamera ? await prepararFotoDaCamera(original, numeroOs) : null
     const arquivo = carimbada ?? (await comprimirImagem(original))
     try {
       await enviarAnexoTicket(pk, arquivo)

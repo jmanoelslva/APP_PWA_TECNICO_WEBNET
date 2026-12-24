@@ -1,4 +1,4 @@
-/** Carimbo na foto tirada pela câmera: data, hora e GPS, com a foto já reduzida. */
+/** Carimbo na foto tirada pela câmera: número da OS, data, hora e GPS, com a foto já reduzida. */
 import { registrarLeituraLocal } from './localizacaoAuditoria'
 import { dimensoesReduzidas } from './imagem'
 
@@ -13,12 +13,13 @@ export interface PosicaoFoto {
   precisao: number
 }
 
-export function linhasCarimbo(quando: Date, posicao: PosicaoFoto | null): string[] {
+/** numeroOs é o op_number; sem OS, só data e hora na primeira linha. */
+export function linhasCarimbo(quando: Date, posicao: PosicaoFoto | null, numeroOs?: string | number | null): string[] {
   const dois = (n: number) => String(n).padStart(2, '0')
   const data = `${dois(quando.getDate())}/${dois(quando.getMonth() + 1)}/${quando.getFullYear()}`
   const hora = `${dois(quando.getHours())}:${dois(quando.getMinutes())}:${dois(quando.getSeconds())}`
   return [
-    `${data} ${hora}`,
+    `${numeroOs ? `OS ${numeroOs} · ` : ''}${data} ${hora}`,
     posicao
       ? `${posicao.lat.toFixed(6)}, ${posicao.lng.toFixed(6)} (±${Math.round(posicao.precisao)} m)`
       : 'Localização indisponível',
@@ -83,6 +84,6 @@ export async function carimbarFoto(arquivo: File, linhas: string[]): Promise<Fil
 }
 
 /** Foto da câmera: a hora é a da captura, antes de esperar o GPS. */
-export async function prepararFotoDaCamera(arquivo: File, quando = new Date()): Promise<File | null> {
-  return carimbarFoto(arquivo, linhasCarimbo(quando, await posicaoDaFoto()))
+export async function prepararFotoDaCamera(arquivo: File, numeroOs?: string | number | null, quando = new Date()): Promise<File | null> {
+  return carimbarFoto(arquivo, linhasCarimbo(quando, await posicaoDaFoto(), numeroOs))
 }

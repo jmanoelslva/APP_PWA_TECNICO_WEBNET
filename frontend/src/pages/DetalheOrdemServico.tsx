@@ -649,8 +649,8 @@ function DetalheOrdemServicoConteudo() {
       setAnexosEnviados((atuais) => atuais.map((a) => (a.id === id ? { ...a, situacao: nova, filaId } : a)))
     setAnexosEnviados((atuais) => [{ id, nome: original.name, previa, situacao: 'enviando' }, ...atuais])
     setEnviandoAnexo(true)
-    // Câmera: carimbo de data, hora e GPS. Galeria e arquivo: só a redução (utils/imagem.ts).
-    const carimbada = daCamera ? await prepararFotoDaCamera(original) : null
+    // Câmera: carimbo de OS, data, hora e GPS. Galeria e arquivo: só a redução (utils/imagem.ts).
+    const carimbada = daCamera ? await prepararFotoDaCamera(original, osAtual?.op_number || osAtual?.op_pk) : null
     const arquivo = carimbada ?? (await comprimirImagem(original))
 
     // Sem sinal: guarda no aparelho e envia quando a internet voltar.
