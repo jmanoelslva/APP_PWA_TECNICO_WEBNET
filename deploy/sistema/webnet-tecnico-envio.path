@@ -1,0 +1,8 @@
+[Unit]
+Description=WEBNET Técnico - espera pedido de backup pela tela
+
+[Path]
+PathExists=/opt/webnet-tecnico/backup/estado/agora
+
+[Install]
+WantedBy=multi-user.target
